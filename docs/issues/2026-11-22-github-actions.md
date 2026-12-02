@@ -1,5 +1,7 @@
 # GitHub actions proposed on 2026-11-22
 
+> **Dated 2026-11-22, at `main` 752d5a3.** Written before PRs 87 and 88 (2026-12-02): the PR list, issue state and #69 (partly addressed by PR 87) have changed since. Re-check against `main` before acting on it.
+
 Drafts from the status review `docs/issues/2026-11-22-status.md` §4. Nothing here has been applied. Each action needs the user's go-ahead; a session then applies it with `gh issue edit N --body-file ...` or `gh issue comment N --body-file ...`. No closure and no branch deletion is proposed.
 
 Order: apply the new body of #21 only after the status file is merged into `main`, so that its link resolves. The other actions can go in any order.

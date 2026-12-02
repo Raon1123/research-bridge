@@ -14,7 +14,7 @@ import subprocess
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from rb_node.harness import (HarnessError, build_tar, check_json, collect as _collect,
+from rb_node.harness import (HarnessError, build_tar, check_credentials, collect as _collect,
                              extract_tar, utc_stamp)
 
 from .client import default_argv
@@ -240,7 +240,7 @@ def collect(home: Path) -> List[Tuple[str, bytes]]:
     """Allowlisted harness files, credential-checked and portablized."""
     out = []
     for name, data in _collect(Path(home)):
-        check_json(name, data)
+        check_credentials(name, data)
         out.append((name, portablize_text(name, data)))
     return out
 

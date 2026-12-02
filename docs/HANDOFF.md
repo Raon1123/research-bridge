@@ -4,7 +4,21 @@ Read `AGENTS.md` first. The previous text of this file (the 2026-11-05 plan with
 
 Commands: `rb` below means `uv run --extra host rb`, run in the repository's main checkout with the same `RB_HOST_ROOT` (hub data root, `<data_root>`) as before. Abbreviations: SSH = Secure Shell; MCP = Model Context Protocol (the tool interface of Claude sessions); B2, B3 = the security checks and the first live run in `docs/provisioning.md`. People type the commands as shown; a session prefixes them with `rtk proxy` (plain `rtk` hides the `next:` lines of `rb doctor`).
 
+## 2026-12-02: PR 87 merged (security audit fixes)
+
+PR 87 (branch `claude/cvp-qualification-review-7aa434`) was merged into `main` on 2026-12-02 with a merge commit, `cd188db`, with the user's go-ahead. It carries the result of a two-pass audit of the path policy, withheld filter, node approval, wire protocol, harness channel, responder, hub page and `/rb/approve` route: `docs/issues/2026-12-02-withheld-path-approval-audit.md`, `docs/issues/2026-12-02-audit-pass-2.md`.
+
+- **Withheld filter** (`rb_node/withheld.py`, used by node and hub): besides the raw check, patterns are matched case-insensitively on a normalized copy (escapes decoded, compatibility and lookalike characters, combining and control characters dropped, TeX spacing macros removed); `mask_text` also tests adjacent line pairs joined; the fallback `EXP-013` pattern accepts `seed 5`, `seed=5`, `seeds 2-9`. This covers most of #69 (case, split lines, zero-width characters); what the normalization does not cover (other scripts' lookalikes, names over three or more lines, base64 and percent encoding) is listed in the audit document. Whether #69 closes is the user's call.
+- **Harness credential check** (`rb_node/harness.py`, `rb_host/harness.py`): `check_credentials` replaces `check_json`; camelCase keys, `passwd`, `pat`, `authorization`, `bearer` are refused when populated, and every allowlisted file is scanned for well-known credential values (new error code `credential_value`, file name only).
+- **Decisions, no code change:** keep the approval lockout (it limits passphrase guessing through the node); accept the fixed approval key (audit A1, A2).
+- **Tests:** the PR as opened had none of its own. Before the merge a session added `tests/test_withheld_normalize.py` and `tests/test_harness_credentials.py`. 1124 tests passed on the Linux hub (Python 3.12) on the merged branch, which contained `main` (1067 on the branch before the added tests).
+- **Still open from the audit:** responder tool confinement (#83; the responder's `Read` can open files outside the read roots, including the approval verifier file, by reading of the code only, not run); disk quota on the node's `in/`; a console-only `rb-node approve-key reset-wait` is available if wanted. Next audit pass: `rb_node/jobs.py` and `local.py`, then the hub's handling of node-supplied data.
+
+**For the user, after this merge** (a session did none of these): on the hub, update the main checkout to `main`, `uv sync --extra host --python '>=3.10'`, then `systemctl --user restart rb-web.service`; on the node console, `scripts/node-install.sh --update`; restart or reconnect any open Claude session so its MCP server loads the new `rb_host`.
+
 ## 2026-11-22: status review
+
+**Dated 2026-11-22; written before PRs 87 and 88 (2026-12-02).** The 'no PR is open' line and the issue counts below were true at 752d5a3 only; the 2026-12-02 section above is newer.
 
 A session checked the hub, the pull requests and every open issue against `main` (752d5a3), with no node contact: `docs/issues/2026-11-22-status.md`. In short: the hub page and the sync timer run the merged code and every sync pass succeeds; 1067 tests pass; no PR is open and the remote has only `main`; all 38 open issues are still open work (none can be closed); B3 row 7 is still open, because the job has been `queued` since 2026-11-10 and no `job_finished` event has reached the hub. Proposed GitHub edits and comments (§4 of that file) wait for the user's go-ahead. Whether node1 runs the PR 61 code cannot be told from the hub.
 

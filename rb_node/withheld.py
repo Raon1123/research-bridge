@@ -1,6 +1,7 @@
 """Withheld-content filter: hard fallback patterns plus optional file patterns (stdlib only)."""
 from __future__ import annotations
 
+import html
 import json
 import re
 import shutil
@@ -10,7 +11,7 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 FALLBACK_PATTERNS = [
-    r"EXP-013.*seed[_-]?([2-9]|\d{2,})",
+    r"EXP-013.*seeds?[\s_=:\-]*([2-9]|\d{2,})",
     r"H108N",
     r"pp_seedext",
     r"cleanr1_",
@@ -23,13 +24,31 @@ _ASCII_CTRL = re.compile(r"[\x00-\x09\x0b-\x1f\x7f]")  # ASCII C0 controls and D
 _NAME_ONLY_EXT = {".png", ".jpg", ".jpeg"}
 
 
-def _compile_report(patterns: List[str]) -> Tuple[list, List[int]]:
+_JSON_UNICODE = re.compile(r"\\u([0-9a-fA-F]{4})")
+_TEX_SPACING = re.compile(r"\\[-,;:!/ ]|\{\}")
+_LOOKALIKE = str.maketrans("АВЕКМНОРСТХаеорсху", "ABEKMHOPCTXaeopcxy")
+_NORMALIZE_TRIGGER = re.compile(r"[\\&{]")
+
+
+def _normalize(text: str) -> str:
+    if text.isascii() and not _NORMALIZE_TRIGGER.search(text):
+        return text
+    text = _JSON_UNICODE.sub(lambda m: chr(int(m.group(1), 16)), text)
+    text = html.unescape(text)
+    text = _TEX_SPACING.sub("", text).replace("\\", "")
+    text = unicodedata.normalize("NFKC", text).translate(_LOOKALIKE)
+    return "".join(ch for ch in unicodedata.normalize("NFD", text)
+                   if ch == "\n" or not (unicodedata.category(ch)[0] in "CM"
+                                         or unicodedata.category(ch) in ("Zl", "Zp")))
+
+
+def _compile_report(patterns: List[str], flags: int = 0) -> Tuple[list, List[int]]:
     """Compiled patterns and the indexes (into `patterns`) of those that failed to compile."""
     out = []
     failed = []  # type: List[int]
     for i, p in enumerate(patterns):
         try:
-            out.append(re.compile(p))
+            out.append(re.compile(p, flags))
         except re.error:
             failed.append(i)
     return out, failed
@@ -48,6 +67,7 @@ class Withheld:
         # The fallback is always included, so an empty or broken source cannot disable it.
         self.patterns = list(FALLBACK_PATTERNS) + [p for p in patterns if p not in FALLBACK_PATTERNS]
         self._re = _compile(self.patterns)
+        self._re_folded = _compile_report(self.patterns, re.IGNORECASE)[0]
         # Indexes into `patterns` (the source list) that failed to compile; fallbacks never appear.
         self.rejected_indexes = [i for i, p in enumerate(patterns)
                                  if p not in FALLBACK_PATTERNS and not _compile([p])]  # type: List[int]
@@ -108,6 +128,12 @@ class Withheld:
         return None
 
     def _hit(self, text: str) -> bool:
+        if self._raw_hit(text):
+            return True
+        folded = _normalize(text)
+        return any(r.search(folded) for r in self._re_folded)
+
+    def _raw_hit(self, text: str) -> bool:
         if any(r.search(text) for r in self._re):
             return True
         if text.isascii():
@@ -127,13 +153,19 @@ class Withheld:
         return any(v != text and any(r.search(v) for r in self._re) for v in (no_cf, no_c))
 
     def name_hit(self, path: str) -> bool:
-        return self._hit(str(path).replace("\\", "/"))
+        name = str(path)
+        return self._hit(name.replace("\\", "/")) or self._hit(name)
 
     def mask_text(self, text: str) -> Tuple[str, int]:
         lines = text.split("\n")
         count = 0
-        for i, line in enumerate(lines):
-            if self._hit(line):
+        hits = [self._hit(line) for line in lines]
+        for i in range(len(lines) - 1 if self._hit(text.replace("\n", "")) else 0):
+            if not hits[i] and not hits[i + 1] and lines[i] and lines[i + 1] \
+                    and self._hit(lines[i] + lines[i + 1]):
+                hits[i] = hits[i + 1] = True
+        for i, hit in enumerate(hits):
+            if hit:
                 lines[i] = ""
                 count += 1
         return "\n".join(lines), count
@@ -169,4 +201,4 @@ class Withheld:
             return "deny_unscannable"
         if text is None:
             return "deny_unscannable"
-        return "deny_content" if self._hit(text) else "ok"
+        return "deny_content" if self.mask_text(text)[1] else "ok"
