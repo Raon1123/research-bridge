@@ -33,8 +33,14 @@ MAX_TOTAL = 64 * 1024 * 1024
 
 # Same credential-key rule as prepare_staging.py SENSITIVE_KEY_RE (fail closed).
 _SENSITIVE = re.compile(
-    r"(?:^|[_-])(api[_-]?key|access[_-]?key|private[_-]?key|token|secret|password|credential)(?:$|[_-])",
+    r"(?:^|[_-])(api[_-]?key|access[_-]?key|private[_-]?key|token|secret|password|passwd|pat"
+    r"|authorization|bearer|credential)(?:$|[_-])",
     re.IGNORECASE)
+_CAMEL_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+_SECRET_VALUE = re.compile(
+    r"sk-ant-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}"
+    r"|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[abprs]-[A-Za-z0-9-]{10,}"
+    r"|[Bb]earer\s+[A-Za-z0-9._~+/=-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----")
 
 
 class HarnessError(Exception):
@@ -53,7 +59,7 @@ def _sensitive_paths(value: object, path: str) -> List[str]:
     if isinstance(value, dict):
         for k, child in value.items():
             cp = "%s.%s" % (path, k)
-            if _SENSITIVE.search(str(k)) and _populated(child):
+            if _SENSITIVE.search(_CAMEL_BOUNDARY.sub("_", str(k))) and _populated(child):
                 found.append(cp)
             found.extend(_sensitive_paths(child, cp))
     elif isinstance(value, list):
@@ -62,8 +68,15 @@ def _sensitive_paths(value: object, path: str) -> List[str]:
     return found
 
 
-def check_json(name: str, data: bytes) -> None:
-    """Refuse a .json file holding a populated credential-like key. Never echoes values."""
+def check_credentials(name: str, data: bytes) -> None:
+    """Refuse a .json file holding a populated credential-like key, and any file holding a
+    well-known credential value. Never echoes values."""
+    _check_json_keys(name, data)
+    if _SECRET_VALUE.search(data.decode("utf-8", "replace")):
+        raise HarnessError("credential_value", "credential-like value in " + name)
+
+
+def _check_json_keys(name: str, data: bytes) -> None:
     if not name.lower().endswith(".json"):
         return
     try:
@@ -151,7 +164,7 @@ def validate_tar(data: bytes) -> List[tarfile.TarInfo]:
     if total > MAX_TOTAL:
         raise HarnessError("too_large", "tar exceeds %d bytes" % MAX_TOTAL)
     for m in files:
-        check_json(m.name, tf.extractfile(m).read())  # type: ignore[union-attr]
+        check_credentials(m.name, tf.extractfile(m).read())  # type: ignore[union-attr]
     return files
 
 
@@ -226,11 +239,12 @@ def harness_send(cfg: NodeConfig, stdout: BinaryIO) -> int:
     try:
         entries = collect(_root(cfg), cfg.max_file)
         for name, data in entries:
-            check_json(name, data)
+            check_credentials(name, data)
         tar = build_tar(entries)
     except HarnessError as exc:
         audit.record(op="harness_send", ok=False, code=exc.code)
-        return _fail(exc.code, exc.message if exc.code != "credential_key" else "credential-like key in a harness file")
+        return _fail(exc.code, exc.message if exc.code not in ("credential_key", "credential_value")
+                     else "credential-like key or value in a harness file")
     except OSError as exc:
         audit.record(op="harness_send", ok=False, code="io_error")
         return _fail("io_error", type(exc).__name__)
