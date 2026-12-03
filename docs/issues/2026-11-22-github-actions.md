@@ -11,19 +11,19 @@ Drafts from the status review `docs/issues/2026-11-22-status.md` §4. A session 
 | #69 | edit body | **Replaced.** PR 87 fixed case and two-line splits; the user had the issue closed with a comment listing the remaining limits. Draft removed. | #69 is closed. |
 | #21 | edit body | **Applied in part.** The body was updated on 2026-12-02 from the live body, not from this draft: links to the status file and the audit documents, the B3 row 7 state, #83, #89, the closed list. Draft removed. | #21 body read back. |
 | #89 | new issue | **Opened 2026-12-02** (not in the 2026-11-22 drafts): audit gaps no issue tracked. | #89 exists. |
-| #8 | comment | Open, still valid. Not applied. | Hub ledger: the first job is still `queued`, no `job_finished` record. |
-| #11 | comment | Open, still valid. Not applied. | Six `<to fill>` markers still at the lines named. |
-| #13 | comment | Open, still valid. Not applied. | Not re-checked. |
-| #20 | comment | Open, still valid. Not applied. | `CONTRIBUTING.md` line 12 unchanged; the remote lists one branch, `main`. |
-| #25 | comment | Open, still valid. Not applied. | Only the claim that `rb_host/client.py` passes no `StrictHostKeyChecking` or `UserKnownHostsFile`. |
-| #64 | comment | Open, still valid. Not applied. | `vault-export/CHECKSUMS.txt` still dated 2026-11-02. |
-| #67 | comment | Open, still valid. Not applied. | `ERROR_CODE` (`rb_host/share.py` line 30) and `CODE` (`rb_host/sync.py` line 29) as described. |
-| #71 | edit body | Open, still valid. Not applied. | Not re-checked. `docs/HANDOFF.md` has gained the 2026-12-02 section since the draft; the draft sentence about it was not compared with the new text. |
-| #72 | comment | Open, still valid. Not applied. | Not re-checked; PR 87 changed none of the files it names. |
-| #73 | comment | Open, still valid, one sentence changed (see below). Not applied. | `_pdf_text` still runs `pdftotext` with a 30 second timeout. |
-| #80 | comment | Open, still valid. Not applied. | `rb_node/sessions.py` still sets one `truncated` flag. |
+| #8 | comment | **Applied 2026-12-03** as [a comment](https://github.com/Raon1123/research-bridge/issues/8#issuecomment-7367944502), with a re-check line added where the claim was re-checked (see the last column of the 2026-12-02 check). The issue stays open. | Hub ledger: the first job is still `queued`, no `job_finished` record. |
+| #11 | comment | **Applied 2026-12-03** as [a comment](https://github.com/Raon1123/research-bridge/issues/11#issuecomment-7367945091), with a re-check line added where the claim was re-checked (see the last column of the 2026-12-02 check). The issue stays open. | Six `<to fill>` markers still at the lines named. |
+| #13 | comment | **Applied 2026-12-03** as [a comment](https://github.com/Raon1123/research-bridge/issues/13#issuecomment-7368053549), with a re-check line added where the claim was re-checked (see the last column of the 2026-12-02 check). The issue stays open. | Not re-checked. |
+| #20 | comment | **Applied 2026-12-03** as [a comment](https://github.com/Raon1123/research-bridge/issues/20#issuecomment-7368054192), with a re-check line added where the claim was re-checked (see the last column of the 2026-12-02 check). The issue stays open. | `CONTRIBUTING.md` line 12 unchanged; the remote lists one branch, `main`. |
+| #25 | comment | **Applied 2026-12-03** as [a comment](https://github.com/Raon1123/research-bridge/issues/25#issuecomment-7368054801), with a re-check line added where the claim was re-checked (see the last column of the 2026-12-02 check). The issue stays open. | Only the claim that `rb_host/client.py` passes no `StrictHostKeyChecking` or `UserKnownHostsFile`. |
+| #64 | comment | **Applied 2026-12-03** as [a comment](https://github.com/Raon1123/research-bridge/issues/64#issuecomment-7368055626), with a re-check line added where the claim was re-checked (see the last column of the 2026-12-02 check). The issue stays open. | `vault-export/CHECKSUMS.txt` still dated 2026-11-02. |
+| #67 | comment | **Applied 2026-12-03** as [a comment](https://github.com/Raon1123/research-bridge/issues/67#issuecomment-7368056324), with a re-check line added where the claim was re-checked (see the last column of the 2026-12-02 check). The issue stays open. | `ERROR_CODE` (`rb_host/share.py` line 30) and `CODE` (`rb_host/sync.py` line 29) as described. |
+| #71 | edit body | **Applied 2026-12-03** (body replaced; a re-check line names what was and was not re-checked). The issue stays open. | Not re-checked. `docs/HANDOFF.md` has gained the 2026-12-02 section since the draft; the draft sentence about it was not compared with the new text. |
+| #72 | comment | **Applied 2026-12-03** as [a comment](https://github.com/Raon1123/research-bridge/issues/72#issuecomment-7368056858), with a re-check line added where the claim was re-checked (see the last column of the 2026-12-02 check). The issue stays open. | Not re-checked; PR 87 changed none of the files it names. |
+| #73 | comment | **Applied 2026-12-03** as [a comment](https://github.com/Raon1123/research-bridge/issues/73#issuecomment-7368057456), with a re-check line added where the claim was re-checked (see the last column of the 2026-12-02 check). The issue stays open. | `_pdf_text` still runs `pdftotext` with a 30 second timeout. |
+| #80 | comment | **Applied 2026-12-03** as [a comment](https://github.com/Raon1123/research-bridge/issues/80#issuecomment-7368058099), with a re-check line added where the claim was re-checked (see the last column of the 2026-12-02 check). The issue stays open. | `rb_node/sessions.py` still sets one `truncated` flag. |
 
-Nothing in this file has been applied except the entries marked above. Each remaining action needs the user's go-ahead.
+All drafts below were applied on 2026-12-03 with the user's go-ahead (#8 and #11 first, then the other nine). The drafts below are kept as the text as written on 2026-11-22; the posted comments carry the re-check lines of 2026-12-03 in addition. No issue was closed by these actions.
 
 ## edit body: issue #71
 
