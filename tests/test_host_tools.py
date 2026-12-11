@@ -1072,3 +1072,67 @@ def test_nodes_summary_tolerates_status_file_without_hub_fields(env):
     out = server.nodes()["status"]["n1"]
     assert out["synced"] is True and out["hub_withheld_extra"] is None
     assert out["hub_withheld_rejected"] is None
+
+
+def _fail_connect(monkeypatch, exc):
+    def bad(cfg, node):
+        raise exc
+    monkeypatch.setattr(jobs, "connect", bad)
+
+
+SSH_DOWN = TransportError("ssh could not connect", code="host_unreachable", hint="rb doctor")
+
+
+def _assert_fields(r):
+    assert r["code"] == "host_unreachable" and r["hint"] == "rb doctor"
+    assert r["error"] == "ssh could not connect (next: rb doctor)"
+
+
+def test_transport_error_fields_send_message(env, monkeypatch):
+    _fail_connect(monkeypatch, SSH_DOWN)
+    r = server.send_message("n1", "hi")
+    assert r["status"] == "pending_send"
+    _assert_fields(r)
+
+
+def test_transport_error_fields_poll(env, monkeypatch):
+    _fail_connect(monkeypatch, SSH_DOWN)
+    r = server.poll("n1")
+    assert r["errors"]["n1"] == "ssh could not connect (next: rb doctor)"
+    assert r["error_details"] == {"n1": {"code": "host_unreachable", "hint": "rb doctor"}}
+
+
+def test_transport_error_fields_poll_partial(env, monkeypatch):
+    class C:
+        def call(self, op, **kw):
+            if op == "poll":
+                return {"items": [{"id": "a" * 32, "kind": "reply", "body": "x"}]}
+            raise SSH_DOWN
+    r = server.fetch_node(server.load_cfg(), "n1", C(), delivered=True)
+    assert r["items"]
+    _assert_fields(r)
+
+
+def test_transport_error_fields_read_doc(env, monkeypatch):
+    _fail_connect(monkeypatch, SSH_DOWN)
+    _assert_fields(server.read_doc("n1", "H-001"))
+
+
+def test_transport_error_fields_fetch_file(env, monkeypatch):
+    _fail_connect(monkeypatch, SSH_DOWN)
+    _assert_fields(server.fetch_file("n1", "lab/registry/a.md"))
+
+
+def test_transport_error_fields_queue_status(env, monkeypatch):
+    _fail_connect(monkeypatch, SSH_DOWN)
+    _assert_fields(server.queue_status("n1"))
+
+
+def test_transport_error_fields_gpu_status(env, monkeypatch):
+    _fail_connect(monkeypatch, SSH_DOWN)
+    _assert_fields(server.gpu_status("n1"))
+
+
+def test_remote_error_has_no_transport_fields(env, monkeypatch):
+    _fail_connect(monkeypatch, server.RemoteError("not_found"))
+    assert server.gpu_status("n1") == {"error": "not_found"}
