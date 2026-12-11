@@ -20,7 +20,7 @@ node1 is shared. Its queue runner uses GPUs 4–7 with one worker per GPU and re
 ## 3. Non-goals
 
 - Jobs that use more than one GPU. They are refused until the queue can give one job several GPUs.
-- Showing the list on the hub (`gpu_status`, the pending-jobs page).
+- Showing the list on the pending-jobs page. (`gpu_status` carries it as `allowed_gpus` since issue #74; advisory, the node still checks at approval.)
 - Changing the research tree's queue runner.
 
 ## 4. Anti-goals (failure even if it works)
@@ -108,5 +108,5 @@ Nothing open.
 
 ## 15. Open questions
 
-- Should the hub show `allowed_gpus` (in `gpu_status` or on the pending page), so a wrong GPU is caught before approval? Default: not shown; the node refuses at approval.
+- Should the hub show `allowed_gpus` (in `gpu_status` or on the pending page), so a wrong GPU is caught before approval? Answered for `gpu_status` by issue #74: the list is shown there. Early warning in `submit_job` or `rb approve` is not built; the node refuses at approval.
 - Should a one-GPU request carry an index at all, given that the worker decides? Default: keep the index, for nodes without a per-GPU runner.

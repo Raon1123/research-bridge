@@ -270,7 +270,16 @@ def test_queue_and_gpu_status(cfg, monkeypatch):
     assert ("(withheld)", "done") in [(e["name"], e["state"]) for e in r["entries"]]
     assert r["withheld_entries"] == 1 and "H108N" not in json.dumps(r)
     monkeypatch.setattr("rb_node.remote.shutil.which", lambda n: None)
-    assert call(cfg, ("gpu_status", {}))[0]["result"] == {"gpus": [], "error": "nvidia-smi not found"}
+    assert call(cfg, ("gpu_status", {}))[0]["result"] ["error"] == "nvidia-smi not found"
+
+
+def test_gpu_status_carries_allowed_gpus(cfg, monkeypatch):
+    """Issue 74: the node's allowed list is shown for the hub (advisory), sorted, fail closed."""
+    monkeypatch.setattr("rb_node.remote.shutil.which", lambda n: None)
+    cfg.allowed_gpus = [5, 4]
+    assert call(cfg, ("gpu_status", {}))[0]["result"]["allowed_gpus"] == [4, 5]
+    cfg.allowed_gpus = ["x", -1]  # malformed counts as empty
+    assert call(cfg, ("gpu_status", {}))[0]["result"]["allowed_gpus"] == []
 
 
 def test_audit_has_no_body(cfg):

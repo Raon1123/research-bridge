@@ -350,6 +350,12 @@ class Node:
         return {"entries": entries, "withheld_entries": hidden}
 
     def gpu_status(self, args: dict) -> dict:
+        """nvidia-smi usage plus `allowed_gpus` (node.json, advisory for the hub; job_submit stays the check)."""
+        res = self._gpu_usage()
+        res["allowed_gpus"] = sorted(jobs.allowed_set(self.cfg.allowed_gpus))
+        return res
+
+    def _gpu_usage(self) -> dict:
         exe = shutil.which("nvidia-smi")
         if not exe:
             return {"gpus": [], "error": "nvidia-smi not found"}
