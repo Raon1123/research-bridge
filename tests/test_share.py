@@ -520,7 +520,7 @@ def test_node_sessions_rows_from_the_store(env):
              "end": _iso(_days_ago(1), "08:30:00Z"), "days": {d1: 900}},
         SD: {"label": "ARG", "start": _iso(TODAY, "00:00:00Z"), "end": _now_minus(400),
              "days": {TODAY.isoformat(): 0}},
-    }, outside=3, unparsed=2, truncated=True, skipped=1)
+    }, outside=3, unparsed=2, truncated=True, truncated_by=["bytes", "zzz"], skipped=1)
     snap = _snap(env)
     rows = {(r["date"], r["lane"], r["project"]): r for r in snap["sessions"]["per_day"]}
     assert rows[(d1, "n1", "ARG")]["count"] == 2 and rows[(d1, "n1", "ARG")]["active_h"] == 1.0
@@ -531,6 +531,7 @@ def test_node_sessions_rows_from_the_store(env):
     info = _node_info(snap)
     assert info["state"] == "ok" and info["active_now"] == 1 and info["sessions"] == 4
     assert (info["outside"], info["unparsed"], info["truncated"], info["skipped"]) == (3, 2, True, 1)
+    assert info["truncated_by"] == ["bytes"]
     assert snap["sessions"]["active_now"] == 1
     src = _src(snap)["n1:sessions"]
     assert src["ok"] is True and src["error"] is None and src["fetched_at"]

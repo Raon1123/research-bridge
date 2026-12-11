@@ -116,8 +116,10 @@ No ledger record kind or field changes.
  "sessions": [{"id": "<file stem>", "label": "lab/experiments", "start": "...", "end": "...",
                "days": {"2026-11-10": 5400, "2026-11-11": 1200}}],
  "outside": 3, "unparsed": 0, "ignored": 0, "files": 41, "deeper": 0, "shallower": 0,
- "truncated": false}
+ "truncated": false, "truncated_by": []}
 ```
+
+`truncated_by` names the bounds that cut the answer, from `listed` (`MAX_LISTED`), `files`, `bytes`, `seconds`, `sessions`; `[]` when `truncated` is false. A node installed before 2026-12-11 does not send it; the hub then stores `[]`, drops unknown names, and `rb-node doctor` and the hub page `/status` show the names when there are any (issue #80).
 
 `files` counts the `.jsonl` files of the window at the expected depth, `unparsed` and `ignored` included. `deeper` and `shallower` count session-named files one level below and above the expected depth, by name and modification time only, and only when no session is listed and none is outside (§13 rows 33 and 34). A node installed before 2026-11-11 sends neither `ignored`, `deeper` nor `shallower`.
 
@@ -130,13 +132,13 @@ No ledger record kind or field changes.
 ```json
 {"schema": 1, "node": "<node>", "fetched_at": "...", "attempted_at": "...", "ok": true, "error": null,
  "tree": "...", "outside": 3, "unparsed": 0, "ignored": 0, "files": 41, "deeper": 0, "shallower": 0,
- "truncated": false, "skipped": 0,
+ "truncated": false, "truncated_by": [], "skipped": 0,
  "sessions": {"<id>": {"label": "...", "start": "...", "end": "...", "days": {"2026-11-10": 5400}}}}
 ```
 
 Merge rule: an id already in the store keeps its entry and takes the new `label`, the earlier `start`, the later `end`, and for each day the larger number of active seconds (the node's number for a day only grows). Ids not in the answer stay. A failed fetch keeps `sessions` and `fetched_at` and sets `ok`, `error` and `attempted_at`. Entries are not pruned (about 150 bytes each).
 
-**`share.snapshot`.** One source row per node, `<node>:sessions`, with the state of G5. `sessions.per_day` gains rows from the store: date, lane = the node name, project = the label, count = sessions with activity on that day (a session with no gap-based activity counts on the day of its `start`), active hours. A new field `sessions.active_now`: sessions whose `end` is at most 900 s before the store's `fetched_at`, over all nodes. `outside`, `unparsed`, `ignored`, `files`, `deeper`, `shallower` and `truncated` are passed through per node (a count missing from an older store is 0).
+**`share.snapshot`.** One source row per node, `<node>:sessions`, with the state of G5. `sessions.per_day` gains rows from the store: date, lane = the node name, project = the label, count = sessions with activity on that day (a session with no gap-based activity counts on the day of its `start`), active hours. A new field `sessions.active_now`: sessions whose `end` is at most 900 s before the store's `fetched_at`, over all nodes. `outside`, `unparsed`, `ignored`, `files`, `deeper`, `shallower`, `truncated` and `truncated_by` are passed through per node (a count missing from an older store is 0).
 
 **Page.** The "Sessions" section shows, per node, one of: "node `<name>` does not offer the sessions operation (update rb_node on the node)", "sessions directory is not configured on node `<name>` (`rb-node config set sessions_dir ...` on the node console)", an error line with the code, or the numbers. With numbers: active now, the per-day table, and when above 0 the outside count, the unparsed count ("record files the node could not read as sessions"), the ignored count (files that are not session records), a line when `deeper` or `shallower` says the node's directory is one level off, and the truncated note. The "no source configured" line of the earlier design is shown only when no node and no file source exists.
 

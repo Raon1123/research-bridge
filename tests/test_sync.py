@@ -485,6 +485,17 @@ def _use_old_node(env, monkeypatch):
     monkeypatch.setattr(jobs, "connect", connect)
 
 
+def test_truncated_by_is_checked_and_optional(env):
+    env["hooks"]["sessions"] = lambda real: _answer([], truncated=True,
+                                                    truncated_by=["files", "bogus", 5, ["x"], "files"])
+    assert sync.run_pass(env["cfg"], "n1")["sessions"] == "ok"
+    assert _store(env)["truncated_by"] == ["files"]
+    env["hooks"]["sessions"] = lambda real: _answer([], truncated=True, truncated_by="files")
+    sync.run_pass(env["cfg"], "n1")
+    s = _store(env)
+    assert s["truncated"] is True and s["truncated_by"] == []  # an older node: no field
+
+
 def test_old_node_stand_in_answers_like_the_old_node(env):
     from oldnode import SERVE_OLD
     with NodeClient(ALIAS, ssh_argv=SERVE_OLD, env=env["nenv"]) as c:

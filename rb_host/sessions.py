@@ -31,6 +31,7 @@ DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 LABEL_MAX = 120
 # File counts of the answer kept in the store. `ignored`, `deeper` and `shallower` came later
 # (an answer of an older node lacks them).
+BOUNDS = ("bytes", "files", "listed", "seconds", "sessions")  # `truncated_by` of the node
 COUNTS = ("outside", "unparsed", "ignored", "files", "deeper", "shallower")
 
 
@@ -123,7 +124,9 @@ def validate(ans: Any, wh: Withheld) -> Tuple[dict, int]:
             continue
         sid, rec = got
         sessions[sid] = merge_entry(sessions[sid], rec) if sid in sessions else rec
+    by = ans.get("truncated_by")  # a node without the field gives []; unknown names are dropped
     out = {"tree": label_ok(ans.get("tree"), wh), "truncated": ans.get("truncated") is True,
+           "truncated_by": sorted({b for b in by if b in BOUNDS}) if isinstance(by, list) else [],
            "sessions": sessions}
     for k in COUNTS:  # a node without a field gives 0
         out[k] = _count(ans.get(k))
@@ -184,7 +187,7 @@ def record(cfg: Any, node: str, ans: Any, wh: Withheld, now: str) -> int:
     data = {"schema": SCHEMA, "node": node, "fetched_at": now, "attempted_at": now, "ok": True,
             "error": None, "tree": checked["tree"]}
     data.update((k, checked[k]) for k in COUNTS)
-    data.update(truncated=checked["truncated"], skipped=skipped,
+    data.update(truncated=checked["truncated"], truncated_by=checked["truncated_by"], skipped=skipped,
                 sessions=dict(sorted(sessions.items())))
     write_store(cfg, node, data)
     return skipped
