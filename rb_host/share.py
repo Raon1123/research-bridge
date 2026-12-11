@@ -27,7 +27,7 @@ from .util import age_s, now, parse_utc
 
 SCHEMA_VERSION = 2
 NODE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
-ERROR_CODE = re.compile(r"^[a-z_]{1,40}$")
+ERROR_CODE = re.compile(r"^[a-z][a-z0-9_]{0,39}$")  # the same shape as sync.CODE
 LOCAL_CADENCE_S = 3600
 NODE_SOURCES = ("queue", "gpu", "events")
 STAGE = re.compile(r"^S[0-8]$")
@@ -39,7 +39,7 @@ QUEUE_COUNTS = ("queued", "running", "done", "failed", "other")
 LANES = ("laptop", "hub", "server")
 LABEL_MAX = 60
 ACTIVITY_KEYS = ("submits", "cancels", "approved", "finished", "failed", "sent", "received")
-ACTIVE_NOW_S = 900  # "active now": last activity at most this long before the fetch
+ACTIVE_NOW_S = 900  # "active now": last activity at most this long before the node's `now` (the fetch time if the store has none)
 SESSIONS_CADENCE_S = 900  # a node store older than this is marked stale (sync runs every 300 s)
 _WS = "\n\r\t"
 
@@ -311,6 +311,7 @@ def node_sessions(cfg: HostConfig, node: str, field: Any, wh: Withheld,
              else "error")
     store = store or {}
     fa = parse_utc(store.get("fetched_at"))
+    ref = parse_utc(store.get("node_now")) or fa  # record times are the node's clock
     acc = {}  # type: Dict[Tuple[str, str], List[float]]
     active_now = in_period = 0
     sessions = store.get("sessions") if isinstance(store.get("sessions"), dict) else {}
@@ -335,7 +336,7 @@ def node_sessions(cfg: HostConfig, node: str, field: Any, wh: Withheld,
             cell[0] += 1
             cell[1] += v
         in_period += 1 if cells else 0
-        if fa is not None and (fa - e).total_seconds() <= ACTIVE_NOW_S:
+        if ref is not None and (ref - e).total_seconds() <= ACTIVE_NOW_S:
             active_now += 1
     rows = [{"date": d, "lane": node, "project": p, "count": int(c),
              "active_h": round(v / 3600.0, 2)} for (d, p), (c, v) in sorted(acc.items())]

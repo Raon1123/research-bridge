@@ -204,3 +204,13 @@ def test_store_incoming_node_denied(tmp_path):
     out = store_incoming(cfg, "node1", item, Denier())
     assert out["quarantined"] == 1
     assert not list((tmp_path / "data" / "inbox" / "node1" / "m2").glob("*.png"))
+
+
+def test_call_times_out_on_a_silent_node(node, tmp_path):
+    script = tmp_path / "silent.py"
+    script.write_text("import sys, time\nsys.stdin.readline()\ntime.sleep(60)\n", encoding="utf-8")
+    with NodeClient("x", ssh_argv=[sys.executable, str(script)], env=node["env"],
+                    call_timeout=0.5) as c:
+        with pytest.raises(TransportError) as ei:
+            c.call("hello")
+    assert ei.value.code == "timeout"

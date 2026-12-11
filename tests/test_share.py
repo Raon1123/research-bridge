@@ -597,7 +597,8 @@ def test_node_never_asked_has_no_sessions_row(env):
 def test_node_store_codes_and_labels_are_checked(env):
     wp = Path(env["cfg"].withheld_patterns_file)
     wp.write_text(json.dumps({"patterns": ["unrelatedfam_"]}), encoding="utf-8")
-    for code, shown in (("Bad Code!", "bad_error_code"), ("e2e_fail", "bad_error_code"),
+    for code, shown in (("Bad Code!", "bad_error_code"), ("1bad", "bad_error_code"),
+                        ("e2e_fail", "e2e_fail"),
                         ("unrelatedfam_x", "withheld"), (7, "unavailable")):
         _node_store(env["root"], {}, ok=False, error=code)
         assert _node_info(_snap(env))["error"] == shown, code
@@ -647,3 +648,24 @@ def test_snapshot_writes_nothing_with_a_node_store(env):
     before = _tree(env["tmp"])
     _ssnap(env["cfg"])
     assert _tree(env["tmp"]) == before
+
+
+def test_active_now_uses_the_node_clock(env):
+    # the node's clock is an hour behind the hub's: its record ended 100 s before its own `now`
+    skew = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)
+    node_now = skew.strftime("%Y-%m-%dT%H:%M:%SZ")
+    end = (skew - datetime.timedelta(seconds=100)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    rec = {"label": "ARG", "start": end, "end": end, "days": {}}
+    _node_store(env["root"], {SA: rec}, node_now=node_now)
+    assert _node_info(_snap(env))["active_now"] == 1
+    _node_store(env["root"], {SA: rec})  # a store without `node_now` falls back to the fetch time
+    assert _node_info(_snap(env))["active_now"] == 0
+
+
+def test_record_keeps_the_node_now(env):
+    from rb_host import sessions as hub_sessions
+    from rb_node.withheld import Withheld
+    hub_sessions.record(env["cfg"], "n1", {"sessions": [], "now": "2026-01-02T03:04:05Z"},
+                        Withheld([]), "2026-01-02T03:05:00Z")
+    store, _err = hub_sessions.load(env["cfg"], "n1")
+    assert store["node_now"] == "2026-01-02T03:04:05Z"

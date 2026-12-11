@@ -124,7 +124,7 @@ def validate(ans: Any, wh: Withheld) -> Tuple[dict, int]:
         sid, rec = got
         sessions[sid] = merge_entry(sessions[sid], rec) if sid in sessions else rec
     out = {"tree": label_ok(ans.get("tree"), wh), "truncated": ans.get("truncated") is True,
-           "sessions": sessions}
+           "node_now": _time(ans.get("now")), "sessions": sessions}
     for k in COUNTS:  # a node without a field gives 0
         out[k] = _count(ans.get(k))
     return out, skipped
@@ -182,7 +182,8 @@ def record(cfg: Any, node: str, ans: Any, wh: Withheld, now: str) -> int:
     for sid, rec in checked["sessions"].items():
         sessions[sid] = merge_entry(sessions[sid], rec) if sid in sessions else rec
     data = {"schema": SCHEMA, "node": node, "fetched_at": now, "attempted_at": now, "ok": True,
-            "error": None, "tree": checked["tree"]}
+            "error": None, "tree": checked["tree"],
+            "node_now": checked["node_now"]}
     data.update((k, checked[k]) for k in COUNTS)
     data.update(truncated=checked["truncated"], skipped=skipped,
                 sessions=dict(sorted(sessions.items())))

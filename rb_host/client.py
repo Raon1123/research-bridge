@@ -21,6 +21,9 @@ NODE_DOCTOR = ("on the node: rb-node doctor (node code before 0.2.0 has no docto
                "run scripts/node-install.sh --update first, or rb-node config check)")
 
 
+CALL_TIMEOUT_S = 600.0  # longest wait for one answer; a node that is silent for longer is cut off
+
+
 class TransportError(Exception):
     def __init__(self, message: str, code: str = "closed", hint: str = "") -> None:
         super().__init__(message)
@@ -120,7 +123,9 @@ def _popen(argv: List[str], env: Optional[Dict[str, str]]) -> subprocess.Popen:
 
 class NodeClient:
     def __init__(self, alias: str, ssh_argv: Optional[List[str]] = None,
-                 env: Optional[Dict[str, str]] = None, node: str = "") -> None:
+                 env: Optional[Dict[str, str]] = None, node: str = "",
+                 call_timeout: Optional[float] = CALL_TIMEOUT_S) -> None:
+        self.call_timeout = call_timeout
         self.alias = alias
         self.node = node or (alias[3:] if alias.startswith("rb-") else alias)
         self.default_argv = ssh_argv is None
@@ -209,20 +214,49 @@ class NodeClient:
             sshenv.forget(self.alias)
         return exc
 
+    def _timeout(self, op: str) -> TransportError:
+        self._transport_failure()  # reaps the killed process and its stderr thread
+        return TransportError("%s did not answer %s within %s s" % (self.alias, op, self.call_timeout),
+                              "timeout", "retry; if it repeats: rb doctor --node %s" % self.node)
+
     def call(self, op: str, **args: Any) -> Any:
         if self.proc is None or self.proc.stdin is None or self.proc.stdout is None:
             raise TransportError("client not connected")
         self._n += 1
         rid = str(self._n)
+        proc = self.proc
+        timed_out = []  # type: List[bool]
+
+        def _expire() -> None:
+            timed_out.append(True)
+            try:
+                proc.kill()
+            except OSError:
+                pass
+
+        timer = None
+        if self.call_timeout:
+            timer = threading.Timer(self.call_timeout, _expire)
+            timer.daemon = True
+            timer.start()
         try:
-            self.proc.stdin.write(encode({"id": rid, "op": op, "args": args}))
-            self.proc.stdin.flush()
-            resp = read_message(self.proc.stdout)
+            proc.stdin.write(encode({"id": rid, "op": op, "args": args}))
+            proc.stdin.flush()
+            resp = read_message(proc.stdout)
         except (OSError, ValueError):
+            if timed_out:
+                raise self._timeout(op)
             raise self._transport_failure()
         except ProtocolError:
+            if timed_out:
+                raise self._timeout(op)
             raise TransportError("bad response from %s" % self.alias, "closed", NODE_DOCTOR)
+        finally:
+            if timer is not None:
+                timer.cancel()
         if resp is None:
+            if timed_out:
+                raise self._timeout(op)
             raise self._transport_failure()
         if resp.get("ok") is not True:
             e = resp.get("error") if isinstance(resp.get("error"), dict) else {}
