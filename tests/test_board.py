@@ -321,3 +321,16 @@ def test_vault_defaults_omitted_on_linux(tmp_path):
     ids = {s["source"] for s in b["sources"]}
     assert "vault:portfolio" not in ids and "vault:priorities" not in ids
     assert "rb:ledger" in ids
+
+
+def test_refresh_leaves_session_fetched_file_alone(env):
+    """#81: a refresh reading a node file of the same base name must not touch fetched/<node>/."""
+    from rb_host import server
+    got = server.fetch_file("n1", "lab/monitor/kanban.json")
+    mine = Path(got["path"])
+    before = mine.read_bytes()
+    board.refresh(env["cfg"])
+    assert mine.exists() and mine.read_bytes() == before
+    assert _by_id(board.load(env["cfg"]))["n1:kanban"]["ok"]
+    tmp = env["root"] / "board" / "tmp"
+    assert not tmp.exists() or not any(tmp.rglob("*"))
