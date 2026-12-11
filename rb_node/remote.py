@@ -49,8 +49,11 @@ class Node:
         self._xfer = None  # type: Optional[Tuple[Tuple[str, int, int], bytes]]
         if src is not None and self.withheld.source_error:
             # Path and reason only, never pattern text. Fallback patterns stay active.
-            self.audit.record(op="withheld_source", ok=False, source=str(src),
-                              reason=self.withheld.source_error)
+            # Every connection starts a new process, so "once" is checked in the log itself.
+            if not self.audit.seen(op="withheld_source", ok=False, source=str(src),
+                                   reason=self.withheld.source_error):
+                self.audit.record(op="withheld_source", ok=False, source=str(src),
+                                  reason=self.withheld.source_error)
         self.ops = {
             "hello": self.hello, "msg_begin": self.msg_begin, "put_chunk": self.put_chunk,
             "msg_commit": self.msg_commit, "poll": self.poll, "ack": self.ack,
