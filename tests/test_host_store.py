@@ -417,3 +417,34 @@ def test_store_incoming_quarantines_name_split_by_separator(tmp_path, sep):
     cl = FakeClient({bad: b"zz", "good.txt": b"fine"})
     out = store_incoming(cfg, "node1", item, cl)
     assert out["quarantined"] == 1 and out["files"] == ["good.txt"]
+
+
+def test_provenance_keeps_node_withheld_counts(tmp_path):
+    cfg = _hcfg(tmp_path)
+    item = {"id": "m1", "body": "hello", "kind": "message", "attachments": [],
+            "withheld_lines": 3, "withheld_attachments": 2}
+    store_incoming(cfg, "node1", item, FakeClient({}))
+    prov = json.loads((tmp_path / "data" / "inbox" / "node1" / "m1" / "provenance.json")
+                      .read_text(encoding="utf-8"))
+    assert prov["node_withheld_lines"] == 3 and prov["node_withheld_attachments"] == 2
+    assert prov["body_withheld_lines"] == 0
+
+
+def test_provenance_node_counts_default_to_zero_and_ignore_bad_values(tmp_path):
+    cfg = _hcfg(tmp_path)
+    item = {"id": "m2", "body": "hi", "kind": "message", "attachments": [],
+            "withheld_lines": "x", "withheld_attachments": True}
+    store_incoming(cfg, "node1", item, FakeClient({}))
+    prov = json.loads((tmp_path / "data" / "inbox" / "node1" / "m2" / "provenance.json")
+                      .read_text(encoding="utf-8"))
+    assert prov["node_withheld_lines"] == 0 and prov["node_withheld_attachments"] == 0
+
+
+def test_long_attachment_name_is_handled(tmp_path):
+    name = "a" * 296 + ".txt"  # 300 characters
+    cfg = _hcfg(tmp_path)
+    item = {"id": "m3", "body": "b", "kind": "message",
+            "attachments": [{"name": name, "original": name}]}
+    client = FakeClient({name: b"x"})
+    out = store_incoming(cfg, "node1", item, client)
+    assert out["files"] == [] and out["quarantined"] == 1 and client.calls == []

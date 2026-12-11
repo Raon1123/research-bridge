@@ -38,18 +38,23 @@ _RESERVED = re.compile(r"^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[1-9¹²³]
 _BAD_CHARS = re.compile(r'[\x00-\x1f<>:"/\|?*]')
 _OWN_FILES = frozenset(["body.txt", "provenance.json"])
 _MSG_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._ -]*$")
+# Longest node-supplied name in UTF-8 bytes; room is left under the 255-byte file name limit for
+# the "<index>-" prefix and the ".untrusted" suffix, and for the Windows path limit.
+MAX_NAME_BYTES = 200
 
 
 def valid_remote_name(name: str) -> bool:
     """True when a node-supplied basename is safe to turn into a local file name (PM-06).
 
-    Rejects drive letters and stream syntax (colon), control and wildcard characters,
+    Rejects names longer than MAX_NAME_BYTES, drive letters and stream syntax (colon), control and wildcard characters,
     Windows device names (CON, NUL, COM1, ... with or without extension) and names that
     end in a dot or space (Windows drops those, so two names could collide).
     Dot-names and instruction file names are valid here; SEC-02 renames them afterwards.
     """
     if not name or name in (".", "..") or _BAD_CHARS.search(name):
         return False
+    if len(name.encode("utf-8", "surrogatepass")) > MAX_NAME_BYTES:
+        return False  # would fail on write, and the item would be retried on every poll
     if name.endswith((".", " ")) and untrusted_name(name) == name:
         return False
     return not _RESERVED.match(name.split(".", 1)[0].rstrip(" "))
@@ -86,6 +91,11 @@ def mask_body(wh: Withheld, text: str, kind: Any) -> Any:
     if n and not body.strip() and kind == "event":
         body = json.dumps({"event": "withheld", "withheld_lines": n})
     return body, n
+
+
+def _count(v: Any) -> int:
+    """A count the node reported; anything but a non-negative int is 0."""
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0
 
 
 def store_incoming(cfg: HostConfig, node: str, item: dict, client: Any) -> dict:
@@ -169,7 +179,10 @@ def store_incoming(cfg: HostConfig, node: str, item: dict, client: Any) -> dict:
         prov_files.append(pf)
     prov = {"node": node, "msg_id": msg_id,
             "received_at": now(),
-            "body_withheld_lines": body_hits, "files": prov_files}
+            "body_withheld_lines": body_hits,
+            "node_withheld_lines": _count(item.get("withheld_lines")),
+            "node_withheld_attachments": _count(item.get("withheld_attachments")),
+            "files": prov_files}
     _atomic_write(inbox / "provenance.json", json.dumps(prov, ensure_ascii=False, indent=2))
     return {"msg_id": msg_id, "node": node, "kind": item.get("kind"),
             "reply_to": item.get("reply_to"), "body": body,

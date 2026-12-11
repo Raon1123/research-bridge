@@ -408,3 +408,23 @@ def test_attachment_named_part_not_lost(cfg):
     assert (att / names[0]).read_bytes() == pa and (att / names[1]).read_bytes() == pb
     assert sorted(p.name for p in att.iterdir()) == sorted(names)
     assert not [p for p in att.iterdir() if p.name.endswith(".part")]
+
+
+def test_unparseable_source_audit_entry_written_once(cfg, tmp_path):
+    from rb_node.remote import Node
+    bad = tmp_path / "bad-patterns.json"
+    bad.write_text("{not json", encoding="utf-8")
+    cfg.withheld_source = str(bad)
+    Node(cfg)
+    Node(cfg)
+    Node(cfg)
+    lines = [json.loads(x) for x in Path(cfg.audit_path).read_text(encoding="utf-8").splitlines()]
+    assert sum(1 for r in lines if r.get("op") == "withheld_source") == 1
+    bad.write_text("[broken", encoding="utf-8")
+    Node(cfg)
+    lines = [json.loads(x) for x in Path(cfg.audit_path).read_text(encoding="utf-8").splitlines()]
+    assert sum(1 for r in lines if r.get("op") == "withheld_source") == 1  # same reason
+    bad.unlink()  # a different reason is written again
+    Node(cfg)
+    lines = [json.loads(x) for x in Path(cfg.audit_path).read_text(encoding="utf-8").splitlines()]
+    assert sum(1 for r in lines if r.get("op") == "withheld_source") == 2
