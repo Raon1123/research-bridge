@@ -71,7 +71,7 @@ Open after these tests:
 2. **Config content.** A submitted config is the whole primary config. It must start with `defaults: [cfg_pretrain, _self_]` to inherit the base; without it the job gets only the keys in the file. Queue jobs written by hand pass `+project_name` and `+run_name` as overrides; a submitted config has to set them itself.
 3. **Hub side:** run in B3 on 2026-11-10 (`docs/provisioning.md` §Results): the node's pattern file loaded (4 patterns, row 4), `send_message` with a pdf then `poll` (rows 1, 2), the `job_finished` event of job `rbtest-20261110` (`budget_exceeded`, row 2), and a real `submit_job` (rows 5, 6). Not run: `cancel_job` + `rb approve` against a console `rb-node run-job ... -- sleep 600`.
 4. **Multi-GPU jobs** are refused until the queue has a way to give one job several GPUs.
-5. The hub does not know the list itself: a wrong GPU in `submit_job` is refused only at approval. `hello` carries the boolean `allowed_gpus_set` and `rb doctor --node` reports it (`node_allowed_gpus`, warn when unset); showing the list in `gpu_status` is a possible follow-up.
+5. The hub does not know the list itself: a wrong GPU in `submit_job` is refused only at approval. `hello` carries the boolean `allowed_gpus_set` and `rb doctor --node` reports it (`node_allowed_gpus`, warn when unset); `gpu_status` also carries the list as `allowed_gpus` (advisory, issue #74; absent on an older node); the node still checks at approval.
 6. Not checked in this session (the user's to check): the options on the two bridge lines in node1's `authorized_keys`, and what `~/.ssh/research-bridge/` on node1 holds (hub private keys do not belong on the node).
 
 ## Resume snippet

@@ -351,6 +351,18 @@ def test_status_tools(env):
     assert "gpus" in server.gpu_status("n1")
 
 
+def test_gpu_status_allowed_gpus_passthrough(env, monkeypatch):
+    from rb_host.client import NodeClient
+    for sent, want in (({"gpus": [], "allowed_gpus": [4, 5]}, [4, 5]),  # passed through
+                       ({"gpus": []}, None),                              # older node
+                       ({"gpus": [], "allowed_gpus": "4"}, None),         # malformed: dropped
+                       ({"gpus": [], "allowed_gpus": [True, -1]}, None)):
+        with monkeypatch.context() as m:
+            m.setattr(NodeClient, "call", lambda self, op, args=None, _s=sent: dict(_s))
+            res = server.gpu_status("n1")
+        assert res.get("allowed_gpus") == want and res["gpus"] == []
+
+
 def test_queue_names_and_doc_text_checked_again_on_hub(env, monkeypatch):
     # an older node sends job names and document lines unchecked; the hub hides them itself
     raw = {"entries": [{"name": "0001_plain_k1.job", "mtime": 1.0, "state": "done"},

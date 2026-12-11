@@ -376,11 +376,19 @@ def gpu_status(node: str) -> dict:
     """Read the node's GPU usage (read-only).
 
     Argument: node (configured node name). Returns {"gpus": [{"index", "name", "memory_used",
-    "memory_total", "utilization"}]}; when the GPU tool cannot be read the result also has an
-    "error" text. Failure to reach the node gives {"error": text}. Raises ValueError for an
+    "memory_total", "utilization"}], "allowed_gpus": [indices]}; when the GPU tool cannot be read
+    the result also has an "error" text. `allowed_gpus` is the node's own list, advisory only (the
+    node checks it again at approval; an empty list means the node refuses every job; absent on an
+    older node). Failure to reach the node gives {"error": text}. Raises ValueError for an
     unknown node.
     """
-    return _run(node, lambda c: c.call("gpu_status"))
+    res = _run(node, lambda c: c.call("gpu_status"))
+    # advisory list from the node (absent on an older node); a malformed value is dropped
+    ag = res.get("allowed_gpus") if isinstance(res, dict) else None
+    if ag is not None and not (isinstance(ag, list) and all(
+            isinstance(g, int) and not isinstance(g, bool) and g >= 0 for g in ag)):
+        res = {k: v for k, v in res.items() if k != "allowed_gpus"}
+    return res
 
 
 def submit_job(node: str, config_path: str, gpus: List[int], gpu_hours: float,
