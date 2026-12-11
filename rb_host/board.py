@@ -1,6 +1,6 @@
 """Unified board: a hub-side cache of node sources and of local copies of laptop files (docs/design/2026-11-02-unified-board.md).
 
-Node data comes only through the bridge tools (read_doc, fetch_file, queue_status, gpu_status) and is
+Node data comes only through the bridge tools (read_doc, queue_status, gpu_status, and a board-private file fetch under board/tmp/) and is
 re-checked and reduced on the hub before it is cached. `load` never opens a connection and
 never writes a source file. No MCP tool is added.
 """
@@ -9,15 +9,19 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
+import uuid
 from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from rb_node.withheld import Withheld
 
-from . import server
+from . import jobs, server
+from .client import RemoteError, TransportError
 from .config import HostConfig
 from .jobs import clean, ledger_for, now
+from .store import _remote_name, valid_remote_name
 from .util import age_s
 
 NODE_SOURCES = ("queue", "gpu", "state", "events", "kanban")
@@ -179,6 +183,30 @@ def _node_paths(cfg: HostConfig, node: str) -> Dict[str, str]:
     return paths if isinstance(paths, dict) else {}
 
 
+def _private_fetch(cfg: HostConfig, node: str, path: str, wh: Withheld) -> Dict[str, Any]:
+    """Board-private file fetch: stages under board/tmp/<unique>/, re-checks, reads, deletes.
+    Never touches fetched/<node>/, which the MCP `fetch_file` shares with sessions (issue #81)."""
+    name = _remote_name(path)
+    if not valid_remote_name(name):
+        return {"error": "bad_name"}
+    tmp = board_dir(cfg) / "tmp" / uuid.uuid4().hex
+    tmp.mkdir(parents=True)
+    stage = tmp / name.replace(":", "_")  # keeps the node's extension for check_file
+    try:
+        try:
+            with jobs.connect(cfg, node) as c:
+                c.get_file("doc", path, stage)
+        except RemoteError as exc:
+            return {"error": exc.code}
+        except TransportError as exc:
+            return {"error": str(exc)}
+        if wh.check_file(stage) != "ok":
+            return {"error": "withheld"}
+        return {"data": stage.read_bytes()}
+    finally:
+        shutil.rmtree(str(tmp), ignore_errors=True)
+
+
 def _fetch(cfg: HostConfig, node: str, name: str, wh: Withheld) -> Dict[str, Any]:
     """Returns {"items": [...]} or {"error": code}, plus "payload" bytes for the audit line."""
     if name in ("queue", "gpu"):
@@ -203,12 +231,10 @@ def _fetch(cfg: HostConfig, node: str, name: str, wh: Withheld) -> Dict[str, Any
             return {"error": str(res["error"]), "payload": b""}
         text = str(res.get("text", ""))
         return {"items": reduce_state(text, wh), "payload": text.encode("utf-8")}
-    res = server.fetch_file(node, path)
-    if "error" in res:
-        return {"error": str(res["error"]), "payload": b""}
-    fetched = Path(res["path"])
-    data = fetched.read_bytes()
-    fetched.unlink()  # only the reduced fields stay on the hub (design §4)
+    got = _private_fetch(cfg, node, path, wh)
+    if "error" in got:
+        return {"error": got["error"], "payload": b""}
+    data = got["data"]  # only the reduced fields stay on the hub (design §4)
     text = data.decode("utf-8", "replace")
     try:
         items = reduce_events(text, wh) if name == "events" else reduce_kanban(text, wh)
