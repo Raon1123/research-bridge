@@ -21,8 +21,16 @@ mcp = FastMCP("research-bridge")
 _DOC_ID = re.compile(r"^(H|EXP)-\d+$")
 
 
+def _transport_fields(exc: TransportError) -> dict:
+    """The classified SSH error as separate fields (`code`, `hint`), next to the `error` text."""
+    return {"code": exc.code, "hint": exc.hint}
+
+
 def _run(node: str, fn: Callable[[NodeClient], Any]) -> Any:
-    """Run fn with a connected client; node errors are reported by code only."""
+    """Run fn with a connected client; node errors are reported by code only.
+
+    A TransportError gives {"error": text, "code", "hint"}: `error` is the old text (message and
+    next command), `code` the classified SSH error, `hint` the next command alone."""
     cfg = load_cfg()
     try:
         with jobs.connect(cfg, node) as c:
@@ -30,7 +38,7 @@ def _run(node: str, fn: Callable[[NodeClient], Any]) -> Any:
     except RemoteError as exc:
         return {"error": exc.code}
     except TransportError as exc:
-        return {"error": str(exc)}
+        return {"error": str(exc), **_transport_fields(exc)}
 
 
 def nodes() -> dict:
@@ -59,8 +67,8 @@ def send_message(node: str, body: str, attachments: Optional[List[str]] = None,
     Arguments: node (a configured node name); body (text); attachments (local file paths, at most
     50 MB each); reply_to (id of the node message this answers); from_session (free label);
     msg_id (omit for a new message; pass the returned id again to retry a failed send).
-    Returns {"msg_id", "status": "sent"}, or {"msg_id", "status": "pending_send", "error"} when the
-    node could not be reached. A masked copy of the body (lines that match a withheld pattern are
+    Returns {"msg_id", "status": "sent"}, or {"msg_id", "status": "pending_send", "error"} (plus "code" and
+    "hint" for a classified SSH error) when the node could not be reached. A masked copy of the body (lines that match a withheld pattern are
     blanked) is kept on the hub under outbox/; the text sent to the node is not changed.
     Raises ValueError for an unknown node, a missing attachment, an unsafe msg_id, a msg_id that
     belongs to an inbound message, or a msg_id already used with a different body.
@@ -86,7 +94,8 @@ def send_message(node: str, body: str, attachments: Optional[List[str]] = None,
                     "status": "pending_send", "created": jobs.now()})
     res = _run(node, lambda c: c.put_files(mid, files, body, from_session or None))
     if isinstance(res, dict) and "error" in res:
-        return {"msg_id": mid, "status": "pending_send", "error": res["error"]}
+        extra = {k: res[k] for k in ("code", "hint") if k in res}
+        return {"msg_id": mid, "status": "pending_send", "error": res["error"], **extra}
     led.update(mid, status="sent")
     return {"msg_id": mid, "status": "sent"}
 
@@ -176,7 +185,8 @@ def fetch_node(cfg: Any, node: str, c: Any, delivered: bool,
             except Exception as exc:
                 if not new:
                     raise
-                return {"items": new, "rejected": rejected, "error": _error_text(exc)}
+                extra = _transport_fields(exc) if isinstance(exc, TransportError) else {}
+                return {"items": new, "rejected": rejected, "error": _error_text(exc), **extra}
         return {"items": new, "rejected": rejected}
     finally:
         if progress is not None:
@@ -231,7 +241,7 @@ def poll(node: Optional[str] = None) -> dict:
     current patterns. Items that `rb sync` stored earlier are included (`stored: true`).
     Note that each item is returned by one poll only, however it arrived. Result: {"items": [{"msg_id", "node",
     "kind", "reply_to", "body", "files", "quarantined"}], "errors": {node or "ledger": text}};
-    "errors" is present only when something failed, and a node that could not be reached still
+    "errors" is present only when something failed ("error_details": {node: {"code", "hint"}} is added for a node whose SSH error was classified), and a node that could not be reached still
     yields its stored items. A stored body that is missing on disk gives body "" and
     body_missing true. Raises ValueError for an unknown node.
     """
@@ -239,6 +249,7 @@ def poll(node: Optional[str] = None) -> dict:
     names = [node] if node else sorted(cfg.nodes)
     items: List[dict] = []
     errors: Dict[str, str] = {}
+    details: Dict[str, dict] = {}
     for n in names:
         cfg.alias(n)
     for n in names:
@@ -256,6 +267,8 @@ def poll(node: Optional[str] = None) -> dict:
         items.extend(r.get("items", []))
         if "error" in r:
             errors[n] = r["error"]
+            if "code" in r:
+                details[n] = {"code": r["code"], "hint": r.get("hint", "")}
     try:
         items.extend(claim_undelivered(cfg, names))
     except TimeoutError:
@@ -263,6 +276,8 @@ def poll(node: Optional[str] = None) -> dict:
     out: Dict[str, Any] = {"items": items}
     if errors:
         out["errors"] = errors
+    if details:
+        out["error_details"] = details
     return out
 
 
@@ -377,7 +392,7 @@ def gpu_status(node: str) -> dict:
 
     Argument: node (configured node name). Returns {"gpus": [{"index", "name", "memory_used",
     "memory_total", "utilization"}]}; when the GPU tool cannot be read the result also has an
-    "error" text. Failure to reach the node gives {"error": text}. Raises ValueError for an
+    "error" text. Failure to reach the node gives {"error": text, "code", "hint"}. Raises ValueError for an
     unknown node.
     """
     return _run(node, lambda c: c.call("gpu_status"))
