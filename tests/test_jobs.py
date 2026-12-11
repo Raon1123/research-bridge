@@ -571,3 +571,47 @@ def test_stored_config_name_ignores_the_submitted_name(tcfg):
     assert "--config-name rbjob-n1" in body and "cfg_pretrain" not in body
     d = Path(tcfg.mailbox_root) / "state" / "configs" / "n1"
     assert (d / "rbjob-n1.yaml").read_bytes() == b"lr: 0.1\n"
+
+
+def test_submit_retry_after_idem_store_failure_queues_once(tcfg, monkeypatch):
+    import rb_node.jobs as jobs
+    sha = _upload_config(tcfg, "r1")
+    a = _submit_args("r1", sha)
+    real = jobs._idem_store
+    calls = []
+
+    def flaky(*args, **kw):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("killed")
+        return real(*args, **kw)
+
+    monkeypatch.setattr(jobs, "_idem_store", flaky)
+    with pytest.raises(OSError):
+        jobs.submit(tcfg, Mailbox(Path(tcfg.mailbox_root)), a, {0, 1, 2, 3})
+    assert len(_jobs(tcfg)) == 1
+    r = call(tcfg, ("job_submit", a))[0]
+    assert r["ok"], r
+    assert len(_jobs(tcfg)) == 1 and r["result"]["queued"] == str(_jobs(tcfg)[0])
+    assert "k-r1" in json.loads((Path(tcfg.mailbox_root) / "state" / "idempotency.json").read_text("utf-8"))
+
+
+def test_cancel_retry_after_idem_store_failure_replays(tcfg, monkeypatch):
+    import rb_node.jobs as jobs
+    sha = _upload_config(tcfg, "r2")
+    call(tcfg, ("job_submit", _submit_args("r2", sha)))
+    real = jobs._idem_store
+    calls = []
+
+    def flaky(*args, **kw):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("killed")
+        return real(*args, **kw)
+
+    monkeypatch.setattr(jobs, "_idem_store", flaky)
+    with pytest.raises(OSError):
+        jobs.cancel(tcfg, Mailbox(Path(tcfg.mailbox_root)), _cancel_args("r2", "c-r2"))
+    assert _jobs(tcfg) == []
+    r = call(tcfg, ("job_cancel", _cancel_args("r2", "c-r2")))[0]
+    assert r["ok"] and r["result"] == {"cancelled": "pending"}, r
