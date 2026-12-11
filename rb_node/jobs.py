@@ -149,6 +149,18 @@ def _finalize_config(cfg: NodeConfig, mb: Mailbox, job_id: str, config_name: str
     return dest
 
 
+def _queued_file(queue: Path, job_id: str) -> Optional[Path]:
+    """The queue file of a job that is waiting or already claimed by the runner, if any."""
+    pat = re.compile(r"^\d+_%s\.job(\..*)?$" % re.escape(job_id))
+    for sub in ("jobs", "processing"):
+        d = queue / sub
+        if d.is_dir():
+            for p in sorted(d.iterdir()):
+                if pat.match(p.name) and not p.name.endswith(".tmp"):
+                    return p
+    return None
+
+
 def submit(cfg: NodeConfig, mb: Mailbox, args: dict, known_gpus: Optional[Set[int]]) -> dict:
     state = mb.root / "state"
     key = _key(args)
@@ -164,6 +176,17 @@ def submit(cfg: NodeConfig, mb: Mailbox, args: dict, known_gpus: Optional[Set[in
     if not known_gpus:
         raise ProtocolError("no_gpus", "node reports no GPUs; job refused")
     job_id = _check_id(_str(args, "job_id"))
+    # A call killed after the rename but before the idempotency record leaves the queue file:
+    # a retry finds it and replays instead of queueing the job a second time.
+    queued = _queued_file(Path(cfg.queue_dir), job_id)
+    if queued is not None:
+        try:
+            git = _read_json(state / "git" / (job_id + ".json"))
+        except (OSError, ValueError):
+            git = {}
+        result = {"queued": str(queued), "git": {k: git.get(k) for k in ("head", "dirty_files") if k in git}}
+        _idem_store(state, key, "job_submit", result, job_id)
+        return result
     config_name = _str(args, "config_name")
     sha = _str(args, "config_sha256")
     if os.path.splitext(config_name)[1].lower() not in CONFIG_EXT:
@@ -225,20 +248,28 @@ def cancel(cfg: NodeConfig, mb: Mailbox, args: dict) -> dict:
     pending = sorted(p for p in (queue / "jobs").iterdir() if pending_re.match(p.name)) \
         if (queue / "jobs").is_dir() else []
     if pending:
-        for p in pending:
-            p.unlink()
+        # record first: a call killed before the unlink is retried as a cancel of the same job,
+        # and one killed after it is replayed from this record (see below)
         _mkdir(state / "jobs")
         _write_json(state / "jobs" / (job_id + ".json"), {"job_id": job_id, "status": "cancelled"})
+        for p in pending:
+            p.unlink()
         result = {"cancelled": "pending"}
     else:
         running = (queue / "processing").is_dir() and any(
             running_re.match(p.name) for p in (queue / "processing").iterdir())
         rec_path = state / "jobs" / (job_id + ".json")
+        status = None
         if not running and rec_path.is_file():
             try:
-                running = _read_json(rec_path).get("status") == "running"
+                status = _read_json(rec_path).get("status")
             except (OSError, ValueError):
-                running = False
+                status = None
+            running = status == "running"
+        if not running and status == "cancelled":  # acted before, killed before the idempotency record
+            result = {"cancelled": "pending"}
+            _idem_store(state, key, "job_cancel", result, job_id)
+            return result
         if not running:
             raise ProtocolError("not_found", "no pending or running job with that id")
         _mkdir(state / "cancel")
