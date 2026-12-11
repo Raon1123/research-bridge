@@ -196,6 +196,10 @@ class _Budget:
     def left(self) -> bool:
         return self.bytes > 0 and time.monotonic() < self.deadline
 
+    def spent(self) -> str:
+        """The bound that is used up: "bytes" or "seconds" (the byte bound is named first)."""
+        return "bytes" if self.bytes <= 0 else "seconds"
+
 
 def _fresh() -> dict:
     return {"size": 0, "mtime_ns": 0, "offset": 0, "head": "", "head_n": 0, "n": 0,
@@ -414,9 +418,11 @@ def collect(sessions_dir: str, trm_root: str, cache_file: Optional[Path], wh: Wi
     fp = _fingerprint(base, roots)
     old = _load_cache(cache_file, fp) if cache_file is not None else {}
     listed, list_cut, seen = _list(base)
-    truncated = list_cut
+    cut = set()  # type: set
+    if list_cut:
+        cut.add("listed")
     files = {}  # type: Dict[str, dict]
-    if truncated:
+    if list_cut:
         files.update(old)  # not every file was seen: keep entries of the unseen ones
     for rel, _real, _stem, _size, _mtime, _ns in listed:
         k = _key(rel)
@@ -424,7 +430,8 @@ def collect(sessions_dir: str, trm_root: str, cache_file: Optional[Path], wh: Wi
             files[k] = old[k]
     window = sorted((x for x in listed if x[4] >= cutoff), key=lambda x: (-x[4], x[0]))
     if len(window) > MAX_FILES:
-        window, truncated = window[:MAX_FILES], True
+        window = window[:MAX_FILES]
+        cut.add("files")
     budget = _Budget()
     unparsed = outside = ignored = 0
     by_id = {}  # type: Dict[str, dict]
@@ -440,7 +447,7 @@ def collect(sessions_dir: str, trm_root: str, cache_file: Optional[Path], wh: Wi
             continue
         files[k] = ent
         if not complete:
-            truncated = True
+            cut.add(budget.spent())
         if ent["n"] == 0:
             if complete:
                 unparsed += 1
@@ -455,7 +462,8 @@ def collect(sessions_dir: str, trm_root: str, cache_file: Optional[Path], wh: Wi
         by_id[stem] = _merge(by_id[stem], rec) if stem in by_id else rec
     ordered = sorted(by_id.items(), key=lambda kv: (-kv[1]["end"], kv[0]))
     if len(ordered) > MAX_SESSIONS:
-        ordered, truncated = ordered[:MAX_SESSIONS], True
+        ordered = ordered[:MAX_SESSIONS]
+        cut.add("sessions")
     sessions = []
     for sid, r in ordered:
         sessions.append({"id": sid, "label": shown(r["label"], wh), "start": iso(r["start"]),
@@ -466,13 +474,14 @@ def collect(sessions_dir: str, trm_root: str, cache_file: Optional[Path], wh: Wi
         _write_cache(cache_file, fp, files)
     deeper = shallower = 0
     if not sessions and not outside and not list_cut:  # say why nothing was listed
-        deeper, shallower, cut = _levels(base, cutoff, seen)
-        truncated = truncated or cut
+        deeper, shallower, levels_cut = _levels(base, cutoff, seen)
+        if levels_cut:
+            cut.add("listed")
     return {"days": days, "now": iso(now),
             "tree": shown(os.path.basename(os.path.normpath(trm_root)), wh),
             "sessions": sessions, "outside": outside, "unparsed": unparsed, "ignored": ignored,
             "files": len(window), "deeper": deeper, "shallower": shallower,
-            "truncated": truncated}
+            "truncated": bool(cut), "truncated_by": sorted(cut)}
 
 
 def run(cfg: Any, wh: Withheld, days: int = DAYS_DEFAULT, write_cache: bool = True) -> dict:

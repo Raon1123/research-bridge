@@ -433,6 +433,14 @@ def _wrapper_check() -> Check:
     return _ok("wrapper", "wrapper runs python %d.%d" % (major, minor))
 
 
+def _cut_note(r: dict) -> str:
+    """The doctor line part for a truncated sessions answer, naming the bounds hit."""
+    if not r["truncated"]:
+        return ""
+    by = r.get("truncated_by") or []
+    return "; truncated by the per-call bounds%s" % (" (%s)" % ", ".join(by) if by else "")
+
+
 def _sessions_check(cfg: NodeConfig) -> Check:
     """The `sessions` operation as the hub would get it, without writing its cache
     (docs/design/2026-11-11-node-sessions.md). Unset is a note, not a warning."""
@@ -457,7 +465,7 @@ def _sessions_check(cfg: NodeConfig) -> Check:
                              "%d unparsed, %d outside the research tree%s%s"
                  % (len(r["sessions"]), days, r["files"], r["unparsed"], r["outside"],
                     "; %d ignored (not named like a session record)" % ignored if ignored else "",
-                    "; truncated by the per-call bounds" if r["truncated"] else ""))
+                    _cut_note(r)))
     if r["sessions"] or r["outside"]:
         return counts
     # Nothing listed: say which case it is. Id-named files at the expected depth show that the
@@ -483,7 +491,7 @@ def _sessions_check(cfg: NodeConfig) -> Check:
                      "directory" % ignored, fix)
     if not r["files"]:
         return _ok("sessions", "no record file in the last %d days%s"
-                   % (days, "; truncated by the per-call bounds" if r["truncated"] else ""))
+                   % (days, _cut_note(r)))
     return counts
 
 

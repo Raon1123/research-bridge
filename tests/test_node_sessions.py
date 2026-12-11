@@ -410,7 +410,8 @@ def test_big_file_is_finished_over_several_calls(env, monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(S, "MAX_NEW_BYTES", 20000)
         results = [collect(env) for _ in range(30)]
-    assert results[0]["truncated"] is True
+    assert results[0]["truncated"] is True and results[0]["truncated_by"] == ["bytes"]
+    assert fresh["truncated_by"] == []
     done = [i for i, r in enumerate(results) if not r["truncated"]]
     assert done and done[0] > 1
     assert results[done[0]] == fresh
@@ -423,13 +424,23 @@ def test_session_and_file_bounds(env, monkeypatch):
         m.setattr(S, "MAX_SESSIONS", 2)
         r = collect(env, cache=False)
     assert r["truncated"] is True and [s["id"] for s in r["sessions"]] == [SID[2], SID[1]]
+    assert r["truncated_by"] == ["sessions"]
     with monkeypatch.context() as m:
         m.setattr(S, "MAX_FILES", 1)
         r = collect(env, cache=False)
     assert r["truncated"] is True and r["files"] == 1 and [s["id"] for s in r["sessions"]] == [SID[2]]
+    assert r["truncated_by"] == ["files"]
     with monkeypatch.context() as m:
         m.setattr(S, "MAX_LISTED", 2)
-        assert collect(env, cache=False)["truncated"] is True
+        assert collect(env, cache=False)["truncated_by"] == ["listed"]
+
+
+def test_time_bound_is_named(env, monkeypatch):
+    session(env, SID[0], [T0 + i for i in range(0, 200, 2)])
+    with monkeypatch.context() as m:
+        m.setattr(S, "MAX_SECONDS", -1.0)
+        r = collect(env, cache=False)
+    assert r["truncated"] is True and r["truncated_by"] == ["seconds"]
 
 
 def test_old_files_are_not_opened(env, monkeypatch):
@@ -600,6 +611,10 @@ def test_doctor_sessions_check(env, ncfg, tmp_path):
     assert "ignored" not in c.message
     assert not (env["tmp"] / "rb" / S.CACHE_NAME).exists()  # doctor writes nothing
     assert "sessions" in {x.id for x in doctor.system_checks(ncfg)}
+    assert doctor._cut_note({"truncated": True, "truncated_by": ["files", "bytes"]}) == (
+        "; truncated by the per-call bounds (files, bytes)")
+    assert doctor._cut_note({"truncated": True}).endswith("bounds")  # an answer without the names
+    assert doctor._cut_note({"truncated": False, "truncated_by": []}) == ""
 
 
 LAYOUT = "<project directory>/<session id>.jsonl"

@@ -442,8 +442,9 @@ def _node_sessions_lines(wh: Withheld, n: dict) -> str:
         out.append('<p class="err">node %s: %s session(s) of the last answer failed the checks '
                    "on the hub and were left out</p>\n" % (name, _num(n.get("skipped"))))
     if n.get("truncated"):
-        out.append("<p>node %s: the last fetch stopped at a per-call bound; the next passes "
-                   "continue.</p>\n" % name)
+        by = [b for b in n.get("truncated_by") or [] if isinstance(b, str)]
+        out.append("<p>node %s: the last fetch stopped at a per-call bound%s; the next passes "
+                   "continue.</p>\n" % (name, " (%s)" % _e(", ".join(by)) if by else ""))
     return "".join(out)
 
 

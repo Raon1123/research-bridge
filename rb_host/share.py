@@ -286,6 +286,11 @@ def _int(v: Any) -> int:
     return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0
 
 
+def _bounds(v: Any) -> List[str]:
+    """The `truncated_by` of a store: known bound names only ([] in a store without it)."""
+    return sorted({b for b in v if b in hub_sessions.BOUNDS}) if isinstance(v, list) else []
+
+
 def node_sessions(cfg: HostConfig, node: str, field: Any, wh: Withheld,
                   labels: Optional[Set[str]], start: date,
                   end: date) -> Optional[Tuple[dict, list, int]]:
@@ -342,7 +347,8 @@ def node_sessions(cfg: HostConfig, node: str, field: Any, wh: Withheld,
     info = {"node": node, "state": state, "error": code,
             "fetched_at": _iso(fa) if fa else None, "active_now": active_now,
             "sessions": in_period, "active_h": round(sum(r["active_h"] for r in rows), 2),
-            "truncated": store.get("truncated") is True, "skipped": _int(store.get("skipped"))}
+            "truncated": store.get("truncated") is True,
+            "truncated_by": _bounds(store.get("truncated_by")), "skipped": _int(store.get("skipped"))}
     info.update((k, _int(store.get(k))) for k in hub_sessions.COUNTS)  # 0 in an older store
     return info, rows, dropped
 
@@ -515,7 +521,7 @@ def snapshot(cfg: HostConfig, days: int = 7, today: Optional[date] = None) -> di
         except Exception:
             got = (dict({"node": node, "state": "error", "error": "unparseable",
                          "fetched_at": None, "active_now": 0, "sessions": 0, "active_h": 0.0,
-                         "truncated": False, "skipped": 0},
+                         "truncated": False, "truncated_by": [], "skipped": 0},
                         **dict.fromkeys(hub_sessions.COUNTS, 0)), [], 0)
         if got is not None:
             info, rows, n = got
